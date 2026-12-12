@@ -1,104 +1,112 @@
-# GPS NEO6M 
-Sample of use of GPS Module NEO6M on [Raspberry Pi](https://www.raspberrypi.org/) 
+# GPS NEO-6M Pi
 
+[![CI](https://github.com/francoparodi/gps_neo6m_pi/actions/workflows/ci.yml/badge.svg)](https://github.com/francoparodi/gps_neo6m_pi/actions/workflows/ci.yml)
+[![Python](https://img.shields.io/badge/python-3.10%20%7C%203.11%20%7C%203.12%20%7C%203.13-blue)](pyproject.toml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
+
+Read position fixes from a u-blox **NEO-6M** GPS module connected to the UART
+of a [Raspberry Pi](https://www.raspberrypi.com/), as a small Python library
+and a command line tool.
 
 ![Demo](docs/gps_neo6m_pi_demo.gif)
 
-## Getting Started
-
-### Prerequisites
-GPS NEO6M hardware connected to Raspberry Pi.
-
-```sh
-GPSNEO6M GND -> Raspberry GND
-GPSNEO6M TX  -> Raspberry RX (gpio 15)
-GPSNEO6M RX  -> Raspberry TX (gpio 14) // Not required
-GPSNEO6M VCC -> Raspberry 5v
+```console
+$ gps-neo6m
+12:35:19 lat=48.117300 lon=11.516667 alt=545.4M sats=8 quality=1
+$ gps-neo6m --json
+{"timestamp": "12:35:19+00:00", "latitude": 48.1173, "longitude": 11.516667, "altitude": 545.4, ...}
 ```
 
-![Schema](docs/gps_neo6m_pi_schema.png)
+## How it works
 
-### Installing
+The module streams [NMEA 0183](https://en.wikipedia.org/wiki/NMEA_0183)
+sentences at 9600 baud. The **GGA** sentence carries time, position, fix
+quality, number of satellites and altitude; every other sentence is ignored.
 
-Append to /boot/config.txt following code lines:
+- **`gps_neo6m/reader.py`**
+  - `parse_fix(line)` validates the checksum and returns a `Fix` (signed
+    decimal degrees; south and west are negative) or `None`.
+  - `GpsReader` keeps the serial port open and yields fixes. It depends only on
+    an object with a `readline()` method, so tests feed it recorded sentences
+    instead of a real port.
+- **`gps_neo6m/cli.py`** – the `gps-neo6m` command.
 
-```sh
-dtparam=spi=on
-dtoverlay=pi3-disable-bt
-core_freq=250
-enable_uart=1
-force_turbo=1
+Using it as a library:
+
+```python
+from gps_neo6m import GpsReader
+
+for fix in GpsReader.open("/dev/serial0").fixes():
+    if fix.has_position:
+        print(fix.latitude, fix.longitude)
 ```
 
-Modify /boot/cmdline.txt to turn off UART as a serial console (due Raspbian behaviour):
-```sh
-sudo cp /boot/cmdline.txt /boot/cmdline_backup.txt
-sudo nano /boot/cmdline.txt
-```
+## Hardware
 
-WARNING: replace content of cmdline.txt with following but **don't change** old "root" value:
-```sh
-dwc_otg.lpm_enable=0 console=tty1 root=/dev/mmcblk0p2 rootfstype=ext4 elevator=deadline fsck.repair=yes rootwait quiet splash plymouth.ignore-serial-consoles
-```
+| NEO-6M | Raspberry Pi                              |
+| ------ | ----------------------------------------- |
+| VCC    | 5 V (pin 2)                               |
+| GND    | GND (pin 6)                               |
+| TX     | RXD – GPIO 15 (pin 10)                    |
+| RX     | TXD – GPIO 14 (pin 8), optional           |
 
-reboot
+![Wiring diagram](docs/gps_neo6m_pi_schema.png)
 
-Wait some minute to blue led blinking on GPS Module, the run:
+The Fritzing source is in [`docs/gps_neo6m.fz`](docs/gps_neo6m.fz).
 
-```sh
-sudo cat /dev/ttyAMA0
+## Raspberry Pi setup
 
-```
-and verify data.
+1. Enable the UART and disable the serial console:
 
-Now, found which port point to serial port:
-```sh
-ls -l /dev
-```
+   ```sh
+   sudo raspi-config
+   # Interface Options → Serial Port
+   #   "login shell over serial?"  → No
+   #   "serial port hardware enabled?" → Yes
+   ```
 
-if output is:
-```sh
-serial0 -> ttyAMA0
-serial1 -> ttyS0
-```
+2. On models with Bluetooth (Pi 3 and later), give the GPS the full PL011 UART
+   by adding to `/boot/firmware/config.txt` (`/boot/config.txt` on older
+   releases):
 
-we need to execute:
-```sh
-sudo systemctl stop serial-getty@ttyAMA0.service
-sudo systemctl disable serial-getty@ttyAMA0.service
-```
+   ```ini
+   enable_uart=1
+   dtoverlay=disable-bt
+   ```
 
-otherwise if output is:
-```sh
-serial0 -> ttyS0
-serial1 -> ttyAMA0
-```
+3. Reboot. Once the module's LED starts blinking (it has a fix), check the raw
+   stream:
 
-we need to execute:
-```sh
-sudo systemctl stop serial-getty@ttyS0.service
-sudo systemctl disable serial-getty@ttyS0.service
-```
+   ```sh
+   cat /dev/serial0
+   ```
 
-From project root create virtual environment, activate it and install requirements:
+`/dev/serial0` always points to the UART on the GPIO header, whatever the
+model, so it is the default port.
+
+## Installation
+
+Requires Python 3.10 or later.
 
 ```sh
-~/gps_neo6m_pi$ python3 -m venv venv
-~/gps_neo6m_pi$ source venv/bin/activate
-~/gps_neo6m_pi$ pip install -r requirements.txt
+git clone https://github.com/francoparodi/gps_neo6m_pi.git
+cd gps_neo6m_pi
+python3 -m venv .venv
+source .venv/bin/activate
+pip install .
+gps-neo6m --help
 ```
 
-## Running
+Your user must belong to the `dialout` group to open the serial port.
+
+## Development
 
 ```sh
-~/gps_neo6m_pi$ python3 start_gps.py
-
+pip install -e ".[dev]"
+pre-commit install
+pytest --cov
 ```
-
-## Authors 
-
-Franco Parodi <franco.parodi@aol.com>
 
 ## License
 
-This project is licensed under the MIT License.
+Released under the [MIT License](LICENSE).
