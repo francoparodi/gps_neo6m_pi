@@ -1,0 +1,46 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "gps-neo6m-pi"
+version = "1.0.0"
+description = "Read position fixes from a u-blox NEO-6M GPS module on a Raspberry Pi."
+readme = "README.md"
+license = "MIT"
+authors = [{ name = "Franco Parodi" }]
+requires-python = ">=3.10"
+dependencies = [
+    "pynmea2>=1.19",
+    "pyserial>=3.5",
+]
+
+[project.optional-dependencies]
+dev = ["pytest>=8", "pytest-cov>=5", "ruff>=0.8", "pre-commit>=3.5"]
+
+[project.scripts]
+gps-neo6m = "gps_neo6m.cli:main"
+
+[project.urls]
+Repository = "https://github.com/francoparodi/gps_neo6m_pi"
+
+[tool.setuptools]
+packages = ["gps_neo6m"]
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "W", "F", "I", "N", "UP", "B", "A", "C4", "SIM", "ARG", "RUF"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.coverage.run]
+source = ["gps_neo6m"]
+branch = true
+
+[tool.coverage.report]
+show_missing = true
